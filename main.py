@@ -27,6 +27,13 @@ class DocObject:
         self.parent = p
         self.doc = d
 
+    def display(self) -> None:
+        print("+---------- ", end='')
+        if self.parent:
+            print(self.parent, "-> ", end='')
+        print(self.name, " ----------+")
+        print(self.doc)
+
 
 def arguments() -> argparse.Namespace:
     """..."""
@@ -37,18 +44,18 @@ def arguments() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def process_element(result, element, type_str: str, parent: str = None):
+def process_element(result, element, type_str: str, parent: str | None = None):
+    """..."""
     doc = ast.get_docstring(element)
     new_element = DocObject(type_str, element.name, doc, parent)
     result.append(new_element)
 
 
-def get_docstrings_in_file(filepath: str
-                           ) -> tuple[list[DocObject], list[DocObject]]:
+def get_docstrings_in_file(filepath: str) -> list[DocObject]:
     """..."""
     with open(filepath, 'r') as file:
         node = ast.parse(file.read())
-        result = []
+        result: list[DocObject] = []
         functions = [n for n in node.body if isinstance(n, ast.FunctionDef)]
         classes = [n for n in node.body if isinstance(n, ast.ClassDef)]
 
@@ -63,8 +70,30 @@ def get_docstrings_in_file(filepath: str
         return result
 
 
-def list_files_recursive(path: str, display: bool,
-                         ignored: list[str], level: int = 0):
+def display_file(curr_file: str, result: list[DocObject],
+                 errors: list[tuple[DocObject, str]], display: bool) -> None:
+    if display:
+        print(f"========== {curr_file} ==========")
+        print()
+        for dc_obj in result:
+            dc_obj.display()
+            print("\n")
+    else:
+        print(curr_file + ': ', end='')
+        if errors:
+            print("Error!")
+            for e in errors:
+                print(f"  {e[1]}:\t", end='')
+                if e[0].parent:
+                    print(f"{e[0].parent} -> ", end='')
+                print(f"{e[0].name}")
+        else:
+            print("OK!.")
+
+
+def list_files_recursive(path: str, ignored: list[str], display: bool,
+                         level: int = 0):
+    """..."""
     if level > 0:
         path_s = path.split(os.sep)
         curr_dir = os.sep.join(path_s[-level:])
@@ -74,9 +103,8 @@ def list_files_recursive(path: str, display: bool,
         if entry not in ignored:
             full_path = os.path.join(path, entry)
             if os.path.isdir(full_path):
-                list_files_recursive(full_path, display, ignored, level + 1)
+                list_files_recursive(full_path, ignored, display, level + 1)
             elif str(entry).endswith('.py'):
-                print(curr_dir + os.sep + entry + ': ', end='')
                 result = get_docstrings_in_file(full_path)
                 errors = []
                 for e in result:
@@ -84,20 +112,14 @@ def list_files_recursive(path: str, display: bool,
                         errors.append((e, "Missing docstring"))
                     elif e.doc and len(e.doc) < 20:
                         errors.append((e, "Docstring too short"))
-                if errors:
-                    print("Error!")
-                    for e in errors:
-                        print(f"  {e[1]}:\t", end='')
-                        if e[0].parent:
-                            print(f"{e[0].parent} -> ", end='')
-                        print(f"{e[0].name}")
-                else:
-                    print("OK!.")
+                curr_file = curr_dir + os.sep + entry
+                display_file(curr_file, result, errors, display)
 
 
 if __name__ == '__main__':
     args = arguments()
-    ignored = ['.venv', '.git', '.mypy_cache', '__pycache__']
-    for ex in args.exclude:
-        ignored.append(ex)
-    list_files_recursive(args.path, args.display, ignored)
+    ignore = ['.venv', '.git', '.mypy_cache', '__pycache__']
+    if args.exclude:
+        for ex in args.exclude:
+            ignore.append(ex)
+    list_files_recursive(args.path, ignore, args.display)
