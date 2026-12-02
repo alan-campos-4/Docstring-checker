@@ -7,32 +7,39 @@ import argparse
 
 
 class DocObject:
+    """An object that stores data related to an element and its docstring.
+
+    Variables:
+        type_s: the type of element: 'function', 'class' or 'method'.
+        name:   the name of this element.
+        parent: the parent of this element, e.g.: the class of a method.
+        doc:    this element's docstring.
+    """
     type_s: str
     name: str
+    parent: str
     doc: str
 
-    def __init__(self, t: str, n: str, d: str | None) -> None:
+    def __init__(self, t: str, n: str, d: str | None,
+                 p: str | None = None) -> None:
         self.type_s = t
         self.name = n
+        self.parent = p
         self.doc = d
-
-    def display(self) -> None:
-        print(f"------ {self.type_s} {self.name} ------")
-        if self.doc:
-            print(self.doc)
 
 
 def arguments() -> argparse.Namespace:
     """..."""
     parser = argparse.ArgumentParser()
-    parser.add_argument("-e", default='.')
-    parser.add_argument("--display", action=argparse.BooleanOptionalAction)
+    parser.add_argument("-p", "--path", default='.')
+    parser.add_argument("-d", "--display", action=argparse.BooleanOptionalAction)
+    parser.add_argument('-e', '--exclude', nargs='+')
     return parser.parse_args()
 
 
-def process_element(result, element, type_str):
+def process_element(result, element, type_str: str, parent: str = None):
     doc = ast.get_docstring(element)
-    new_element = DocObject(type_str, element.name, doc)
+    new_element = DocObject(type_str, element.name, doc, parent)
     result.append(new_element)
 
 
@@ -51,7 +58,7 @@ def get_docstrings_in_file(filepath: str
             process_element(result, class_, 'class')
             methods = [n for n in class_.body if isinstance(n, ast.FunctionDef)]
             for method in methods:
-                process_element(result, method, 'method')
+                process_element(result, method, 'method', class_.name)
 
         return result
 
@@ -74,13 +81,16 @@ def list_files_recursive(path: str, display: bool,
                 errors = []
                 for e in result:
                     if e.doc is None:
-                        errors.append((e.name,"Missing docstring"))
+                        errors.append((e, "Missing docstring"))
                     elif e.doc and len(e.doc) < 20:
-                        errors.append((e.name,"Docstring too short"))
+                        errors.append((e, "Docstring too short"))
                 if errors:
                     print("Error!")
                     for e in errors:
-                        print(f"  {e[1]}:\t{e[0]}")
+                        print(f"  {e[1]}:\t", end='')
+                        if e[0].parent:
+                            print(f"{e[0].parent} -> ", end='')
+                        print(f"{e[0].name}")
                 else:
                     print("OK!.")
 
@@ -88,22 +98,6 @@ def list_files_recursive(path: str, display: bool,
 if __name__ == '__main__':
     args = arguments()
     ignored = ['.venv', '.git', '.mypy_cache', '__pycache__']
-    list_files_recursive(args.e, args.display, ignored)
-
-
-"""
-# Source - https://stackoverflow.com/a/16974952
-# Posted by Ajay, modified by community.
-See post 'Timeline' for change history
-# Retrieved 2026-12-02, License - CC BY-SA 3.0
-
-# Source - https://stackoverflow.com/a/73239530
-# Posted by Himanshu Poddar, modified by community.
-See post 'Timeline' for change history
-# Retrieved 2026-12-02, License - CC BY-SA 4.0
-
-# Source - https://stackoverflow.com/a/66431213
-# Posted by martineau, modified by community.
-See post 'Timeline' for change history
-# Retrieved 2026-12-02, License - CC BY-SA 4.0
-"""
+    for ex in args.exclude:
+        ignored.append(ex)
+    list_files_recursive(args.path, args.display, ignored)
